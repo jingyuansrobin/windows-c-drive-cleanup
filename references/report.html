@@ -1,0 +1,50 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>磁盘空间复查</title>
+<style>
+*{box-sizing:border-box}body{font:15px/1.6 system-ui,sans-serif;margin:4vw auto;width:min(94%,1120px);color:#193344;background:#f3f6f8}
+h1{margin:4px 0}small,p{color:#526775}header,nav{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0}
+article{background:#123e45;color:white;flex:1;min-width:210px;padding:18px;border-radius:12px}strong{font-size:26px;display:block}
+input,button,select,textarea{border:1px solid #c9d7df;border-radius:8px;padding:9px;background:white;font:inherit;max-width:100%}
+button{background:#12645d;color:white;cursor:pointer}main{overflow:auto;border-radius:10px}table{width:100%;border-collapse:collapse;background:white;text-align:left}
+td,th{padding:12px;border-bottom:1px solid #e3ebef}th{background:#e1eaef;white-space:nowrap}td:nth-child(3){min-width:210px;max-width:450px;overflow-wrap:anywhere}
+td:nth-child(4){white-space:nowrap}small{display:block;white-space:pre-wrap}textarea{width:100%}label{white-space:nowrap;cursor:pointer}tr:has(:checked){background:#daf3ed}
+</style>
+<small>LOCAL / WINDOWS</small><h1>磁盘空间复查</h1><div id="time"></div><header></header>
+<p id="scope"></p>
+<p>WizTree 按已分配空间，PowerShell 按逻辑大小。应用为估算值，重复组为理论冗余量。各类可能重叠。空间变化包含其他程序写入。请同时查看终端中的漏扫警告。</p>
+<nav><input id="q" placeholder="名称、路径或编号" aria-label="搜索"><select id="category" aria-label="类别"><option value="">全部类别</option></select>
+<select id="order" aria-label="排序"><option value="size">占用从大到小</option><option value="name">按名称</option></select>
+<button id="only">只看已选</button><button id="clear">清空选择</button></nav>
+<div id="count"></div><textarea readonly aria-label="可复制的编号清单" placeholder="勾选下方项目后可复制编号，仅用于讨论，不执行清理。"></textarea>
+<main><table><thead><tr><th>选择</th><th>类别</th><th>项目与路径</th><th>大小</th><th>风险提示</th></tr></thead><tbody></tbody></table></main>
+<script>
+const data=__DATA__, $=s=>document.querySelector(s), selected=new Set()
+const add=(parent,tag,value='')=>{const el=document.createElement(tag);el.textContent=value;parent.append(el);return el}
+function size(n){if(n==null)return '—';let i=0;while(Math.abs(n)>=1024&&i<4){n/=1024;i++}return n.toFixed(i?2:0)+' '+['B','KiB','MiB','GiB','TiB'][i]}
+$('#time').textContent=data.Created+(data.Previous?'  ·  对比 '+data.Previous:'')
+$('#scope').textContent='扫描 '+data.Roots.join('、')+'  ·  查重 '+(data.DuplicateRoot||'未运行')+'  ·  应用 '+(data.Apps?'已盘点':'未运行')
+for(const v of data.Volumes){const card=add($('header'),'article',v.Path+' 可用');add(card,'strong',size(v.Free));add(card,'span',v.Delta==null?'无同盘基线':'变化 '+(v.Delta>0?'+':'')+size(v.Delta))}
+for(const c of new Set(data.Rows.map(r=>r.Category)))add($('#category'),'option',c)
+let only=false
+function draw(){
+ const q=$('#q').value.trim().toLowerCase(),c=$('#category').value,body=$('tbody')
+ const list=data.Rows.filter(r=>(!only||selected.has(r.Id))&&(!c||r.Category===c)&&[r.Label,r.Location,r.Id,r.Source].join(' ').toLowerCase().includes(q))
+ if($('#order').value==='name')list.sort((a,b)=>a.Label.localeCompare(b.Label,'zh'))
+ body.replaceChildren()
+ for(const r of list){
+  const tr=add(body,'tr'),label=add(add(tr,'td'),'label'),box=add(label,'input')
+  box.type='checkbox';box.checked=selected.has(r.Id);label.append(r.Id)
+  box.onchange=()=>{if(box.checked)selected.add(r.Id);else selected.delete(r.Id);draw()}
+  add(add(tr,'td',r.Category),'small',r.Source);add(add(tr,'td',r.Label),'small',r.Location||'路径未登记')
+  add(tr,'td',size(r.Bytes));add(tr,'td',r.Advice)
+ }
+ $('#count').textContent='显示 '+list.length+' / '+data.Rows.length+' 项，已选 '+selected.size+' 项'
+ $('textarea').value=selected.size?data.Created+' · 仅复核 '+[...selected].join('、'):''
+ $('#only').textContent=only?'显示全部':'只看已选'
+}
+for(const el of document.querySelectorAll('nav input,select'))el.oninput=draw
+$('#only').onclick=()=>{only=!only;draw()}
+$('#clear').onclick=()=>{selected.clear();only=false;draw()}
+draw()
+</script></html>

@@ -2,9 +2,34 @@
 
 给 Codex 等支持 SKILL.md 的 AI Agent 使用，也可直接运行 PowerShell。把一次清理分成空间定位、应用盘点、逐项选择、执行和复查。默认只读，无需安装第三方模块。
 
-## 快速开始
+## 三款 CLI 与交互报告
 
-Windows + PowerShell 7.2 或更高版本。使用普通用户权限，在仓库根目录运行。私有仓库需要有访问权限的 GitHub 账号。
+默认只读。可用已有工具，也可先预览缺少的依赖。详见 [工具来源、权限与回退](references/cli.md)。
+
+~~~powershell
+./scripts/Check-Tools.ps1
+./scripts/Install-Tools.ps1
+# 确认需要后才下载缺少的工具，已有的不会被覆盖
+./scripts/Install-Tools.ps1 -Name WizTree,Czkawka,BCU -Apply
+~~~
+
+下面从下载目录开始，使用 WizTree 扫描、Czkawka 查重，并盘点全机已注册应用。普通权限下应用盘点回退到注册表与 Appx。已有 BCUninstaller 导出文件时可加 -BcuJson 指定 JSON。
+
+~~~powershell
+$scope = @{ Root = "$HOME\Downloads"; DuplicateRoot = "$HOME\Downloads"; IncludeApps = $true }
+$before = ./scripts/Generate-Report.ps1 @scope
+Invoke-Item -LiteralPath $before.Html
+
+# 完成经授权的清理后，传入此前的快照
+$after = ./scripts/Generate-Report.ps1 @scope -Before $before.Snapshot
+Invoke-Item -LiteralPath $after.Html
+~~~
+
+报告默认写入 %LOCALAPPDATA%\DiskAuditReports，支持 -OutputDirectory。离线 HTML 可按名称、路径、编号筛选，勾选后可复制带时间的编号清单。选择仅用于讨论，每次快照单独编号。对比显示同一卷的可用空间差值，包含其他程序写入。JSON 记录详情，两个文件均含隐私，请勿上传。省略 -DuplicateRoot 和 -IncludeApps 可只看磁盘。
+
+## 基础命令
+
+Windows + PowerShell 7.2 或更高版本。使用普通用户权限，在仓库根目录运行。
 
 ~~~powershell
 # 本地测试，使用临时文件
@@ -43,7 +68,7 @@ Windows + PowerShell 7.2 或更高版本。使用普通用户权限，在仓库�
 
 ## 作为 Codex Skill 安装
 
-将仓库克隆到用户技能目录下的 windows-c-drive-cleanup 文件夹。若已有同名技能，请先对比，避免重复安装。新会话中可以这样提问：
+执行 git clone https://github.com/jingyuansrobin/windows-c-drive-cleanup.git "$HOME/.agents/skills/windows-c-drive-cleanup"。若已有同名技能，请先对比，避免重复安装。新会话中可以这样提问：
 
 > 用 $windows-c-drive-cleanup 检查 C 盘。把可清缓存、可卸载应用、建议迁移的数据分别编号，先不要删除。
 
