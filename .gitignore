@@ -11,3 +11,4 @@
 !/tests/
 !/tests/*.ps1
 !/references/report.html
+!/README.agent.md

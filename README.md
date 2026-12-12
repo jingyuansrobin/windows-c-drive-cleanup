@@ -1,75 +1,50 @@
 # Windows 磁盘清理助手
 
-给 Codex 等支持 SKILL.md 的 AI Agent 使用，也可直接运行 PowerShell。把一次清理分成空间定位、应用盘点、逐项选择、执行和复查。默认只读，无需安装第三方模块。
+C 盘快满了，下载目录里有好几份同名文件，还有个十几 GB 的文件夹完全认不出来。先删哪个？
 
-## 三款 CLI 与交互报告
+把这个问题交给你的 AI 助手。它可以在 Windows 电脑上查出空间花在哪里，把大文件、重复文件和已安装的应用列成一张能勾选的清单。**你可以只看报告，什么都不删。**
 
-默认只读。可用已有工具，也可先预览缺少的依赖。详见 [工具来源、权限与回退](references/cli.md)。
+[给 Agent 的安装与操作指南](README.agent.md) · [查看清理规则](references/cleanup-policy.md)
 
-~~~powershell
-./scripts/Check-Tools.ps1
-./scripts/Install-Tools.ps1
-# 确认需要后才下载缺少的工具，已有的不会被覆盖
-./scripts/Install-Tools.ps1 -Name WizTree,Czkawka,BCU -Apply
-~~~
+## 你会拿到什么？
 
-下面从下载目录开始，使用 WizTree 扫描、Czkawka 查重，并盘点全机已注册应用。普通权限下应用盘点回退到注册表与 Appx。已有 BCUninstaller 导出文件时可加 -BcuJson 指定 JSON。
+假设你让助手检查 C 盘和下载目录。打开报告后，你可以按名称或路径搜索，按大小排序，勾选自己拿不准的项目。下面是一份简化示例，最后一列是助手可以帮你做的判断。
 
-~~~powershell
-$scope = @{ Root = "$HOME\Downloads"; DuplicateRoot = "$HOME\Downloads"; IncludeApps = $true }
-$before = ./scripts/Generate-Report.ps1 @scope
-Invoke-Item -LiteralPath $before.Html
+| 编号 | 发现了什么 | 怎么判断 |
+|---|---|---|
+| A001 | 视频项目文件夹占了 28 GB | 还要剪辑就先保留。想移到 D 盘，可以复制后逐个核对文件内容。 |
+| A002 | 两份文件名不同的安装包，内容相同，每份 4 GB | 如果只需留一份，理论上能省 4 GB。先核对位置，确认没有程序依赖它们。 |
+| A003 | 一款旧游戏，登记大小 3 GB | 如果不玩了，先确认存档放在哪里，再走正常卸载流程。 |
 
-# 完成经授权的清理后，传入此前的快照
-$after = ./scripts/Generate-Report.ps1 @scope -Before $before.Snapshot
-Invoke-Item -LiteralPath $after.Html
-~~~
+**勾选只会生成一串带报告时间的编号。** 复制给助手，接着问就行。
 
-报告默认写入 %LOCALAPPDATA%\DiskAuditReports，支持 -OutputDirectory。离线 HTML 可按名称、路径、编号筛选，勾选后可复制带时间的编号清单。选择仅用于讨论，每次快照单独编号。对比显示同一卷的可用空间差值，包含其他程序写入。JSON 记录详情，两个文件均含隐私，请勿上传。省略 -DuplicateRoot 和 -IncludeApps 可只看磁盘。
+> A002 的两份分别在哪？A003 卸载后存档还在吗？先帮我查清楚。
 
-## 基础命令
+同一个文件可能既出现在大文件榜里，也算在父文件夹里，所以别把每一行的数字直接相加。清理后再扫一次，就能看到每个盘的可用空间实际变化了多少。
 
-Windows + PowerShell 7.2 或更高版本。使用普通用户权限，在仓库根目录运行。
+## 它是怎么查的？
 
-~~~powershell
-# 本地测试，使用临时文件
-./tests/Smoke.ps1
+- **找占用。** WizTree 统计文件和文件夹实际分配到的磁盘空间。可以先看整个盘，再一层层查占用最大的目录。
+- **找重复。** Czkawka 读取指定目录里的文件，按内容比对。改过名字的副本也能找到。两份文件内容相同，仍可能各有用途。
+- **查应用。** 助手可以读取 BCUninstaller 的应用清单。普通权限下会查 Windows 的安装记录，有些便携软件可能查不到。
+- **核对搬家结果。** 把资料复制到另一块盘后，助手能按文件路径和内容逐一核对。它不会替你搬走文件，也不会在核对后删除原件。
 
-# 查一个目录，或扫描多个盘
-./scripts/Analyze-CDrive.ps1 -Root "$HOME\Downloads" -Top 10
-./scripts/Analyze-CDrive.ps1 -Root 'C:\','D:\','E:\' -Top 20
+这三款工具都是可选的。没装时也能用 Windows 上的 PowerShell 7 完成基本检查，统计出来的大小可能略有不同。
 
-# 按名称查看已注册应用，附带安装位置（如果有）
-./scripts/Get-Apps.ps1 | Sort-Object Name | Format-Table -Wrap
-~~~
+## 会不会误删？隐私呢？
 
-扫描结果的 Free 表示所在卷可用字节，Entry 是一级目录或文件，File 是大文件。两个榜单有重叠。按逻辑长度计算，硬链接、压缩和稀疏文件会影响估算。跳过链接和不可访问的目录。全盘扫描可能耗时较长。应用清单读取常用卸载注册表及当前用户 Appx，不能保证列出所有便携程序。
+**扫描和看报告不会删除你的文件。** 扫描会生成临时文件，报告会保存在本机。磁盘几乎没有剩余空间时，先查一个小目录更稳妥。
 
-## 清理缓存
+**自带的删除脚本只清三类缓存。** 它支持 Edge 和 Chrome 默认用户的网页缓存，以及 DirectX 着色器缓存。默认只预览超过 7 天的候选文件。明确执行并确认后，文件会被永久删除，不经过回收站。脚本不清 Cookie、浏览历史或保存的密码。清完后，部分网页或游戏首次加载可能变慢。
 
-~~~powershell
-./scripts/Clear-Cache.ps1 -Target EdgeDefault -Days 7
-./scripts/Clear-Cache.ps1 -Target EdgeDefault -Days 7 -Apply -WhatIf
-~~~
+**重复文件、照片、聊天附件和游戏存档都不会被脚本自动删除。** 应用也不会被批量卸载。使用有电脑操作权限的 AI 助手时，仍要核对它准备执行的动作和路径。
 
-可选 EdgeDefault、ChromeDefault、DirectX。只处理指定目录第一层、最后写入时间早于阈值的普通文件，不清 Cookie、历史记录或整个用户目录。确认路径和预估量，关闭对应应用。确实要永久删除时才使用以下命令，仍会请求确认。文件会重新枚举，数量可能变化。
+**报告可以离线打开。** 报告里有文件名、路径和软件清单，可能暴露姓名或项目名称。脚本不会自动上传报告。若使用云端 AI，发给它的内容可能离开电脑，建议只分享必要的条目并遮掉私人信息。
 
-~~~powershell
-./scripts/Clear-Cache.ps1 -Target EdgeDefault -Days 7 -Apply
-~~~
+## 怎么开始？
 
-## 跨盘迁移校验
+需要 Windows x64、PowerShell 7.2 或更新版本，以及能在本机运行命令的 AI 助手。你可以直接把下面这段话发给它。
 
-完成复制并停止写入后运行。源文件缺失于目标、哈希不一致、空源或目录链接都会导致校验失败。目标多出的文件会单独计数。不会复制或删除源文件。
+> 请阅读 https://github.com/jingyuansrobin/windows-c-drive-cleanup/blob/main/README.agent.md ，帮我安装这个技能。先检查 C 盘哪些目录最占空间，生成一份我能打开的报告。暂时不要安装额外工具、删除文件或卸载软件。
 
-~~~powershell
-./scripts/Test-Migration.ps1 -Source 'C:\Projects\Example' -Destination 'D:\Archive\Example'
-~~~
-
-## 作为 Codex Skill 安装
-
-执行 git clone https://github.com/jingyuansrobin/windows-c-drive-cleanup.git "$HOME/.agents/skills/windows-c-drive-cleanup"。若已有同名技能，请先对比，避免重复安装。新会话中可以这样提问：
-
-> 用 $windows-c-drive-cleanup 检查 C 盘。把可清缓存、可卸载应用、建议迁移的数据分别编号，先不要删除。
-
-详细说明见 [技能入口](SKILL.md) 与 [清理策略](references/cleanup-policy.md)。BCUninstaller 为可选辅助工具。本仓库不附带第三方程序、个人扫描结果、批量卸载脚本或 Windows Installer 补丁删除工具。导出的路径和应用清单可能包含私人信息，请保留在本机。
+已经装过的话，直接说“再看看 C 盘，和上次的报告比一下”就可以了。记得保留上次报告旁边的 JSON 文件，助手需要它来对比。
